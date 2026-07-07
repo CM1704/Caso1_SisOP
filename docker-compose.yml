@@ -1,0 +1,52 @@
+# ============================================================
+# Plataforma Web Institucional Escalable - BISOF-18
+# 2 instancias web (Flask + Gunicorn) balanceadas por HAProxy.
+#
+# Requisito previo:  bash certs/generar-certificados.sh
+# Levantar:          docker compose up -d --build
+# ============================================================
+
+services:
+
+  web1:
+    build: ./app
+    image: caso1-web:latest
+    container_name: web1
+    environment:
+      - INSTANCIA=web1
+    networks:
+      - red_interna
+    restart: unless-stopped
+
+  web2:
+    build: ./app
+    image: caso1-web:latest
+    container_name: web2
+    environment:
+      - INSTANCIA=web2
+    networks:
+      - red_interna
+    restart: unless-stopped
+
+  haproxy:
+    image: haproxy:2.9-alpine
+    container_name: balanceador
+    ports:
+      - "80:80"       # HTTP (redirige a HTTPS)
+      - "443:443"     # HTTPS
+      - "8404:8404"   # Pagina de estadisticas de HAProxy
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./certs:/usr/local/etc/haproxy/certs:ro
+    depends_on:
+      - web1
+      - web2
+    networks:
+      - red_interna
+    restart: unless-stopped
+
+networks:
+  # Red bridge aislada: los contenedores web NO exponen puertos al host;
+  # solo HAProxy es alcanzable desde afuera (superficie de ataque minima).
+  red_interna:
+    driver: bridge
