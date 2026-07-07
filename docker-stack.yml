@@ -1,0 +1,50 @@
+# ============================================================
+# OPCIONAL (Actividades 3 y 5): despliegue en Docker Swarm
+# con replicas y descubrimiento de servicios por DNS.
+#
+# Basado en la sugerencia del caso:
+# https://www.haproxy.com/blog/haproxy-on-docker-swarm-load-balancing-and-dns-service-discovery
+#
+# Pasos (en un solo nodo):
+#   docker swarm init
+#   docker build -t caso1-web:latest ./app
+#   docker stack deploy -c docker-stack.yml caso1
+#   docker service ls
+#   docker service scale caso1_web=6      # escalamiento horizontal en vivo
+#   docker stack rm caso1                 # limpiar
+# ============================================================
+
+version: "3.8"
+
+services:
+
+  web:
+    image: caso1-web:latest
+    networks:
+      - red_swarm
+    deploy:
+      replicas: 4
+      update_config:
+        parallelism: 1
+        delay: 5s
+      restart_policy:
+        condition: on-failure
+
+  haproxy:
+    image: haproxy:2.9-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8404:8404"
+    volumes:
+      # OJO: usa la configuracion especifica para Swarm (server-template + DNS).
+      - ./haproxy/haproxy-swarm.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./certs:/usr/local/etc/haproxy/certs:ro
+    networks:
+      - red_swarm
+    deploy:
+      replicas: 1
+
+networks:
+  red_swarm:
+    driver: overlay
