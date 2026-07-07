@@ -2,7 +2,7 @@
 
 **Universidad Latina de Costa Rica — BISOF-18 Sistemas Operativos II — Análisis de Caso #1**
 
-**Estudiante:** Carlos [Apellidos] · **Carné:** [carné] · **Fecha:** Julio 2026
+**Estudiante:** Carlos Marin · **Fecha:** Julio 2026
 
 Plataforma web de alta disponibilidad basada en **Docker**, **HAProxy** y **CI/CD con GitHub Actions**: dos instancias de una aplicación web (Flask + Gunicorn) balanceadas con round-robin, tráfico forzado a **HTTPS**, health checks automáticos y failover comprobado.
 
