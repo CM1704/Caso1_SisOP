@@ -1,0 +1,11 @@
+# Certificados y llaves: NUNCA subir llaves privadas al repositorio
+certs/*.pem
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Sistema
+.DS_Store
+Thumbs.db
