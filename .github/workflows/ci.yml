@@ -1,0 +1,82 @@
+# ============================================================
+# CI/CD (GitHub Actions) - Analisis de Caso #1
+# En cada push, el pipeline:
+#   1. Genera los certificados TLS
+#   2. Construye las imagenes y levanta la plataforma completa
+#   3. Prueba: redireccion HTTPS, respuesta, balanceo y failover
+#
+# La ejecucion verde en la pestana "Actions" del repositorio es
+# evidencia directa de la automatizacion CI/CD que pide el caso.
+# ============================================================
+
+name: CI - Plataforma Web Escalable
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  construir-y-probar:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Generar certificados TLS autofirmados
+        run: bash certs/generar-certificados.sh
+
+      - name: Construir imagenes y levantar la plataforma
+        run: docker compose up -d --build
+
+      - name: Esperar a que la plataforma este disponible
+        run: |
+          for i in $(seq 1 30); do
+            if curl -skf https://localhost/health > /dev/null; then
+              echo "Plataforma disponible."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "ERROR: la plataforma no respondio a tiempo."
+          exit 1
+
+      - name: "Prueba 1 - HTTP plano redirige a HTTPS (301)"
+        run: |
+          curl -sI http://localhost/ | tee /tmp/redir.txt
+          grep -iE "301|location: https" /tmp/redir.txt
+
+      - name: "Prueba 2 - La pagina responde Hola Mundo por HTTPS"
+        run: curl -sk https://localhost/ | grep -i "hola"
+
+      - name: "Prueba 3 - El trafico se balancea entre 2 instancias"
+        run: |
+          servidores=$(for i in $(seq 1 10); do
+            curl -sk https://localhost/health | jq -r '.servidor'
+          done | sort -u)
+          echo "Instancias que respondieron:"
+          echo "$servidores"
+          test "$(echo "$servidores" | wc -l)" -ge 2
+
+      - name: "Prueba 4 - Alta disponibilidad: el servicio sobrevive a la caida de web1"
+        run: |
+          docker stop web1
+          sleep 8
+          curl -skf https://localhost/ | grep -i "hola"
+          echo "OK: el servicio siguio activo con web1 caido."
+          docker start web1
+
+      - name: "Prueba 5 - ACL de seguridad: /interno devuelve 403"
+        run: |
+          codigo=$(curl -sk -o /dev/null -w "%{http_code}" https://localhost/interno)
+          echo "Codigo recibido: $codigo"
+          test "$codigo" = "403"
+
+      - name: Logs de diagnostico (solo si algo fallo)
+        if: failure()
+        run: docker compose logs haproxy web1 web2
+
+      - name: Bajar la plataforma
+        if: always()
+        run: docker compose down -v
